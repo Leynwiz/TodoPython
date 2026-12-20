@@ -1,8 +1,7 @@
 from uuid import uuid4
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi import HTTPException
 from pydantic import BaseModel
 
 app = FastAPI()
@@ -13,7 +12,7 @@ app.add_middleware(
     allow_methods=["*"],
 )
 
-# --- Todo-часть (если нужна) ---
+# ---------- Задачи ----------
 class TaskSchema(BaseModel):
     id: str
     title: str
@@ -32,7 +31,7 @@ tasks: list[TaskSchema] = []
 def read_tasks() -> list[TaskSchema]:
     return tasks
 
-@app.post("/tasks")
+@app.post("/tasks", status_code=status.HTTP_201_CREATED)
 def create_task(payload: TaskCreateSchema) -> TaskSchema:
     new_task = TaskSchema(
         **{
@@ -45,7 +44,7 @@ def create_task(payload: TaskCreateSchema) -> TaskSchema:
     return new_task
 
 @app.patch("/tasks/{task_id}")
-def update_task(task_id: str, payload: TaskUpdateSchema):
+def update_task(task_id, payload: TaskUpdateSchema):
     for task in tasks:
         if task.id == task_id:
             if payload.title is not None:
@@ -54,6 +53,16 @@ def update_task(task_id: str, payload: TaskUpdateSchema):
                 task.completed = payload.completed
 
             return task
+    raise HTTPException(status_code=404, detail="Task not found")
+
+@app.delete("/tasks/{task_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_task(task_id: str):
+    for task in tasks:
+        if task.id == task_id:
+            tasks.remove(task)
+            return
+    raise HTTPException(status_code=404, detail="Task not found")
+
 # --- Задание с книгой ---
 book = "Не указана"
 
@@ -69,3 +78,48 @@ def set_book(payload: BookRequest):
     global book
     book = payload.book
     return {"message": "Книга обновлена", "book": book}
+
+# ---------- Категории ----------
+class CategorySchema(BaseModel):
+    id: str
+    name: str
+
+class CategoryCreateSchema(BaseModel):
+    name: str
+
+class CategoryUpdateSchema(BaseModel):
+    name: str | None = None
+
+categories: list[CategorySchema] = []
+
+@app.get("/categories")
+def read_categories() -> list[CategorySchema]:
+    return categories
+
+@app.post("/categories", status_code=status.HTTP_201_CREATED)
+def create_category(payload: CategoryCreateSchema) -> CategorySchema:
+    new_category = CategorySchema(
+        **{
+            "id": str(uuid4()),
+            "name": payload.name,
+        }
+    )
+    categories.append(new_category)
+    return new_category
+
+@app.patch("/categories/{category_id}")
+def update_category(category_id: str, payload: CategoryUpdateSchema) -> CategorySchema:
+    for category in categories:
+        if category.id == category_id:
+            if payload.name is not None:
+                category.name = payload.name
+            return category
+    raise HTTPException(status_code=404, detail="Category not found")
+
+@app.delete("/categories/{category_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_category(category_id: str):
+    for index, category in enumerate(categories):
+        if category.id == category_id:
+            categories.pop(index)
+            return
+    raise HTTPException(status_code=404, detail="Category not found")
